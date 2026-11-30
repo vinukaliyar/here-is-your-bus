@@ -15,6 +15,19 @@ docker compose up --build
 
 Without Docker: `node server.js` (Node 18+, zero dependencies). Change port with `PORT=3311 node server.js`.
 
+### On a phone (installable PWA)
+Browsers only allow the microphone on HTTPS or `localhost`, so a phone on your Wi-Fi needs HTTPS:
+
+```bash
+./make-cert.sh            # self-signed cert in ./certs (git-ignored)
+docker compose up --build # or: node server.js
+# phone: open https://<your-computer-LAN-IP>:3443, accept the certificate warning
+```
+
+Then **Add to Home screen** / **Install app** (or the ⬇ Install button). It runs full-screen, the app shell works offline (service worker), and live data is always fetched from the server. A public HTTPS deployment (any host) works the same way without the certificate step.
+
+Voice: tap the big mic once at start (browsers need one tap before they will speak). During a call the mic opens automatically after each question; tap it again when you finish speaking, or tap while the agent talks to interrupt. Tested layouts down to 360 px wide. Supported: Chrome / Edge on Android and desktop, Safari on iPhone (iOS 14.5+). Firefox has no speech recognition — use the text box.
+
 ## What works
 
 **Operator (voice)** — mic on the Operator tab (or type the same sentence):
@@ -48,8 +61,18 @@ Without Docker: `node server.js` (Node 18+, zero dependencies). Change port with
 4. Switch trip to Kozhikode → "Call passengers due now" → Seat 14 Anoop (Malayalam) → Answer → "Chetta, Madiwala ethan ten minutes venam" (noisy, mixed language) → "yes" → Attendant tab speaks the request → "Yes, we'll wait" → Passenger tab: Anoop gets the callback with the decision.
 5. Seat 20 Srinivas (Telugu) → unsupported-language fallback.
 
-## Languages
-Verification is per device/browser on the Languages tab. Targeted and tested in Microsoft Edge: English (en-IN), Hindi (hi-IN), Malayalam (ml-IN), Kannada (kn-IN), Tamil (ta-IN) for both speech input and spoken replies. Telugu, Marathi, Bengali can be verified and enabled; their replies currently fall back to English templates.
+## Languages verified
+Checked on Microsoft Edge (macOS), 30 Nov 2026. Speech input was tested by playing each sample sentence through the speaker into the live microphone; the recogniser returned the right sentence in the right script:
+
+| Language | Spoken reply (voice) | Speech input |
+|---|---|---|
+| Malayalam ml-IN | ✅ Microsoft Sobhana / Midhun | ✅ |
+| Kannada kn-IN | ✅ Soumya, Microsoft Sapna / Gagan | ✅ |
+| Tamil ta-IN | ✅ Vani, Microsoft Pallavi / Valluvar | ✅ |
+| Hindi hi-IN | ✅ Lekha, Microsoft Swara / Madhur | ✅ |
+| English en-IN | ✅ Rishi, Microsoft Neerja / Prabhat | ✅ |
+
+Telugu, Marathi and Bengali voices exist in Edge too and can be verified on the Languages tab; their replies currently use English templates, so they are not enabled by default. Each device still runs its own check on the Languages tab before a language is used on calls.
 
 ## Architecture
 - `server.js` — zero-dependency Node HTTP server; serves the app, persists state to `data/state.json`.

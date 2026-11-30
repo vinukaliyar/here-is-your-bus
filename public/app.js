@@ -96,7 +96,7 @@ function seed() {
     sim: 21 * 60, running: false, gpsLive: true, lastFix: 21 * 60,
     verified: {},
     routes: [{ id: 'R1', from: 'Bengaluru', to: 'Kozhikode', langs: ['ml', 'kn', 'ta', 'hi', 'en'], stops: [
-      { name: 'Madiwala', aliases: ['madivala', 'madiwala', 'മടിവാള', 'ಮಡಿವಾಳ', 'மடிவாலா', 'मडीवाला'], time: 21 * 60 + 40, landmark: 'the Indian Oil petrol pump', side: 'the Hosur Road side, facing Silk Board' },
+      { name: 'Madiwala', aliases: ['madivala', 'madiwala', 'madi wala', 'mad wala', 'മടിവാള', 'അടിവാള', 'മടിവാല', 'ಮಡಿವಾಳ', 'ಮಡಿವಾಲ', 'மடிவாலா', 'மடிவாளா', 'मडीवाला', 'मदी वाला', 'मदीवाला', 'मडिवाला'], time: 21 * 60 + 40, landmark: 'the Indian Oil petrol pump', side: 'the Hosur Road side, facing Silk Board' },
       { name: 'Satellite Bus Stand', aliases: ['satellite', 'mysore road', 'സാറ്റലൈറ്റ്', 'ಸ್ಯಾಟಲೈಟ್'], time: 22 * 60 + 5, landmark: 'gate 2 of the bus stand', side: 'the Mysore Road side' },
       { name: 'Kengeri', aliases: ['kengeri', 'ಕೆಂಗೇರಿ', 'കെങ്കേരി'], time: 22 * 60 + 25, landmark: '', side: '' },
       { name: 'Mysuru', aliases: ['mysore', 'mysuru', 'ಮೈಸೂರು', 'മൈസൂർ'], time: 24 * 60 + 30, landmark: 'Hotel Southern Star', side: 'the Ring Road side' },
@@ -167,54 +167,102 @@ function intent(s) {
 }
 
 // ---------- speech ----------
+// Works on desktop Chrome/Edge and mobile Chrome (Android) / Safari (iOS 14.5+).
+const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 let voices = [];
 const loadVoices = () => (voices = speechSynthesis.getVoices());
-speechSynthesis.onvoiceschanged = loadVoices; loadVoices();
-const voiceFor = l => voices.find(v => v.lang.replace('_', '-').toLowerCase() === LANGS[l][0].toLowerCase()) || voices.find(v => v.lang.toLowerCase().startsWith(l));
+if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); }
+const voiceFor = l => { if (!voices.length) loadVoices(); const tag = LANGS[l][0].toLowerCase(); return voices.find(v => v.lang.replace('_', '-').toLowerCase() === tag) || voices.find(v => v.lang.toLowerCase().startsWith(l)); };
+// voice status bar
+let vbarTimer = null;
+function vbar(text, err, sticky) {
+  const b = $('#vbar'); if (!b) return;
+  clearTimeout(vbarTimer); b.classList.remove('hide'); b.classList.toggle('err', !!err); $('#vtext').textContent = text;
+  if (!sticky) vbarTimer = setTimeout(() => b.classList.add('hide'), err ? 6000 : 2500);
+}
+let speaking = false, keepAlive = null;
 function speak(text, l = 'en') {
   return new Promise(res => {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = LANGS[l] ? LANGS[l][0] : 'en-IN';
-    const v = voiceFor(l); if (v) u.voice = v;
-    u.rate = 0.95; u.onend = () => res(true); u.onerror = () => res(false);
-    speechSynthesis.speak(u);
-    setTimeout(() => res(true), 15000);
+    if (!('speechSynthesis' in window)) return res(false);
+    const go = () => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = LANGS[l] ? LANGS[l][0] : 'en-IN';
+      const v = voiceFor(l); if (v) u.voice = v;
+      u.rate = 0.95;
+      let done = false; const fin = ok => { if (done) return; done = true; speaking = false; clearInterval(keepAlive); $('#vbar').classList.add('hide'); res(ok); };
+      u.onend = () => fin(true); u.onerror = () => fin(false);
+      speaking = true; vbar('🔊 ' + text, false, true);
+      speechSynthesis.speak(u);
+      // Chrome desktop stops long utterances after ~15 s; nudge it. (Not on Android: pause() ends speech there.)
+      clearInterval(keepAlive); if (!IS_MOBILE) keepAlive = setInterval(() => { if (speechSynthesis.speaking) { speechSynthesis.pause(); speechSynthesis.resume(); } }, 10000);
+      setTimeout(() => fin(true), 4000 + text.length * 110); // safety net if onend never fires
+    };
+    // Chrome drops an utterance queued in the same tick as cancel(); give it a moment.
+    if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(go, 120); } else go();
   });
 }
+function hush() { if ('speechSynthesis' in window) speechSynthesis.cancel(); speaking = false; }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, recRole = null;
-// Request mic with browser noise suppression / echo cancellation / AGC turned on.
+// Ask for mic permission once, with noise suppression / echo cancellation / AGC.
+// The stream is released right away: on Android an open getUserMedia stream starves SpeechRecognition.
 let micReady = false;
 async function prepMic() {
-  if (micReady) return;
-  try { const st = await navigator.mediaDevices.getUserMedia({ audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true } }); micReady = true; window._mic = st; } catch (e) { log('Microphone permission denied — use the text box.'); }
+  if (micReady) return true;
+  if (!window.isSecureContext) { vbar('🔒 Microphone needs HTTPS (or localhost). See README → phones.', true); return false; }
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true } });
+    if (!IS_MOBILE) startMeter(st); else st.getTracks().forEach(t => t.stop());
+    micReady = true; return true;
+  } catch (e) { vbar('🎤 Microphone blocked — allow it in the browser site settings, or use the text box.', true); return false; }
 }
-// Listen with natural pauses: keep listening until 1.8 s of silence. Returns {text, alts}.
+// Live input level meter (desktop only) — visual feedback that the mic hears you.
+let meterOn = false;
+function startMeter(stream) {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)(); const an = ac.createAnalyser(); an.fftSize = 512;
+    ac.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize);
+    const loop = () => { an.getByteTimeDomainData(buf); let m = 0; for (const x of buf) m = Math.max(m, Math.abs(x - 128)); const el = $('#lvl'); if (el) el.style.width = (meterOn ? Math.min(100, m * 1.6) : 0) + '%'; requestAnimationFrame(loop); };
+    loop();
+  } catch (e) {}
+}
+const SRERR = { 'not-allowed': '🎤 Microphone blocked — allow it in site settings.', 'service-not-allowed': '🎤 Speech recognition not allowed in this browser/mode.', network: '📶 Speech service unreachable — check internet.', 'language-not-supported': '🌐 This browser cannot recognise that language.', 'audio-capture': '🎤 No microphone found.' };
+// Listen with natural pauses. Desktop: continuous mode, finish after 1.8 s of silence.
+// Mobile: single-utterance mode (continuous mode duplicates results on Android).
 function listen(lang, role) {
   return new Promise(async res => {
-    if (!SR) { alert('Speech recognition needs Chrome or Edge. Use the text box.'); return res(null); }
-    await prepMic();
-    speechSynthesis.cancel(); // barge-in: user speaking interrupts the agent
+    if (!SR) { vbar('This browser has no speech recognition. Use Chrome, Edge or Safari — or type.', true); return res(null); }
+    if (!(await prepMic())) return res(null);
+    hush(); // barge-in: user speaking interrupts the agent
     stopListen();
     const r = new SR(); rec = r; recRole = role;
-    r.lang = LANGS[lang] ? LANGS[lang][0] : lang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
-    let finals = [], alts = [], interim = '', timer = null, done = false;
-    const finish = () => { if (done) return; done = true; try { r.stop(); } catch (e) {} micUI(role, false); res({ text: (finals.join(' ') + ' ' + interim).trim(), alts }); };
+    r.lang = LANGS[lang] ? LANGS[lang][0] : lang; r.continuous = !IS_MOBILE; r.interimResults = true; r.maxAlternatives = 3;
+    let finals = [], alts = [], interim = '', timer = null, done = false, err = null;
+    const finish = () => {
+      if (done) return; done = true; clearTimeout(timer); meterOn = false;
+      try { r.stop(); } catch (e) {} micUI(role, false); if (rec === r) rec = null;
+      const text = (finals.join(' ') + ' ' + interim).trim();
+      if (err && SRERR[err]) vbar(SRERR[err], true); else if (!text) vbar(err === 'aborted' ? '⏹ Stopped' : '🤷 Didn\'t hear anything — tap the mic and try again.', !!err && err !== 'aborted'); else vbar('🗣 ' + text);
+      res(err && err !== 'no-speech' ? null : { text, alts });
+    };
+    r.onstart = () => { meterOn = true; vbar(`🎙 Listening (${LANGS[lang] ? LANGS[lang][1] : lang})…`, false, true); };
     r.onresult = e => {
       interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const x = e.results[i];
         if (x.isFinal) { finals.push(x[0].transcript); for (let k = 1; k < x.length; k++) alts.push(x[k].transcript); } else interim += x[0].transcript;
       }
-      clearTimeout(timer); timer = setTimeout(finish, 1800);
+      vbar('🎙 ' + (finals.join(' ') + ' ' + interim).trim(), false, true);
+      clearTimeout(timer); timer = setTimeout(finish, IS_MOBILE ? 2500 : 1800);
     };
-    r.onerror = () => finish(); r.onend = () => finish();
-    micUI(role, true); r.start();
-    setTimeout(finish, 15000);
+    r.onerror = e => { err = e.error; if (e.error !== 'no-speech') finish(); };
+    r.onend = () => finish();
+    micUI(role, true);
+    try { r.start(); } catch (e) { err = 'start'; micUI(role, false); vbar('🎤 Tap the mic to answer.', false); done = true; return res(null); }
+    setTimeout(finish, 20000);
   });
 }
-function stopListen() { if (rec) { try { rec.abort(); } catch (e) {} rec = null; } document.querySelectorAll('.mic').forEach(m => m.classList.remove('live')); }
+function stopListen() { if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) {} } meterOn = false; document.querySelectorAll('.mic').forEach(m => m.classList.remove('live')); }
 const micUI = (role, on) => { const m = document.querySelector(`.mic[data-role=${role}]`); if (m) m.classList.toggle('live', on); };
 
 function chat(role, who, text) {
@@ -369,7 +417,7 @@ async function operatorTurn(text) {
   chat('operator', 'u', '🗣 ' + text);
   const out = operatorReply(text);
   await agentSay('operator', out, 'en');
-  if (pend) { const r = await listen($('#op-lang').value.slice(0, 2), 'operator'); if (r && r.text) operatorTurn(r.text); }
+  if (pend && !rec) { const r = await listen($('#op-lang').value.slice(0, 2), 'operator'); if (r && r.text) operatorTurn(r.text); }
 }
 function busStatus() { const t = trip(), r = route(t); const nx = r.stops.find(x => eta(t, x) >= S.sim); return nx ? `The bus is heading to ${nx.name}, due at ${fmt(eta(t, nx))}.` : 'The bus has passed all pickups.'; }
 
@@ -417,10 +465,10 @@ async function startCall(inc) {
   turn();
 }
 async function turn() {
-  if (!call) return;
+  if (!call || rec) return;
   const r = await listen(call.lang, 'passenger');
-  if (!call) return;
-  handle(r ? r.text : '', r ? r.alts : []);
+  if (!call || !r) return; // aborted / mic error: wait for the user to tap the mic
+  handle(r.text, r.alts);
 }
 async function handle(text, alts = []) {
   if (!call) return;
@@ -504,7 +552,7 @@ function endCall(why) {
   call = null; stopListen(); $('#callState').textContent = 'No active call'; $('#callLang').textContent = ''; save(); render();
 }
 function noAnswer() {
-  const b = paxBooking(); const inc = S.incoming.find(x => S.bookings.find(y => y.id === x.bookingId) === b); if (!inc) return alert('No incoming call for this passenger.');
+  const b = paxBooking(); const inc = S.incoming.find(x => S.bookings.find(y => y.id === x.bookingId) === b); if (!inc) return vbar('No incoming call for this passenger. Press "Call passengers due" on the Operator tab.', true);
   S.incoming = S.incoming.filter(x => x !== inc); b.attempts = (b.attempts || 0) + 1;
   if (b.attempts < 2) { log(`📵 Seat ${b.seat} did not answer — retrying once`); setTimeout(() => { S.incoming.push({ ...inc, id: uid('C') }); render(); }, 1500); }
   else { b.status = 'no_answer'; addReq(b, 'noanswer', `Seat ${b.seat} (${b.name}) did not answer two calls. Please call them.`); }
@@ -512,7 +560,12 @@ function noAnswer() {
 }
 
 // ---------- ATTENDANT ----------
-async function announceReq(q) { await agentSay('attendant', q.text, 'en'); }
+async function announceReq(q) {
+  if (q._announced && Date.now() - q._announced < 4000) return; q._announced = Date.now();
+  await agentSay('attendant', q.text, 'en');
+  if (view !== 'attendant' || rec) return;
+  const r = await listen('en', 'attendant'); if (r && r.text) attendantTurn(r.text); // hands-free reply
+}
 function attendantReply(raw) {
   const s = norm(raw), t = trip(), r = route(t);
   if (/bus is (at|near|crossing|passing)|location|we are at|reached/.test(s)) {
@@ -556,7 +609,7 @@ function attendantReply(raw) {
 async function attendantTurn(text) {
   chat('attendant', 'u', '🗣 ' + text); const out = attendantReply(text); save(); render();
   await agentSay('attendant', out, 'en');
-  const nx = S.requests.find(x => x.status === 'pending'); if (nx) announceReq(nx);
+  const nx = S.requests.find(x => x.status === 'pending'); if (nx) { nx._announced = 0; announceReq(nx); }
 }
 
 // ---------- SIM ----------
@@ -603,7 +656,7 @@ function render() {
     $('#busInfo').innerHTML = `${r.from} → ${r.to}<br>${next ? `Next: <b>${next.name}</b> at ${fmt(eta(t, next))}` : 'All pickups passed'}<br>Location fix: ${S.gpsLive ? 'live' : staleMin() + ' min old ⚠'}`;
     if (r.stops.length) {
       const a = r.stops[0].time + t.delay - 30, z = eta(t, r.stops[r.stops.length - 1]); const pos = s => 5 + 90 * Math.min(1, Math.max(0, (s - a) / Math.max(1, z - a)));
-      $('#busBar').innerHTML = r.stops.map(s => `<span class="st" style="left:${pos(eta(t, s))}%">${s.name}</span>`).join('') + `<span class="dot" style="left:calc(${pos(S.sim)}% - 14px)">🚌</span>`;
+      $('#busBar').innerHTML = r.stops.map((s, i) => `<span class="st${i % 2 ? ' up' : ''}" style="left:${pos(eta(t, s))}%">${s.name}</span>`).join('') + `<span class="dot" style="left:calc(${pos(S.sim)}% - 14px)">🚌</span>`;
     }
   }
   const ps = $('#paxSel'), cur = ps.value;
@@ -614,8 +667,8 @@ function render() {
   const pend = S.requests.filter(q => q.status === 'pending');
   $('#reqView').innerHTML = (pend.length ? pend.map(q => `<div class="m a" style="max-width:100%;margin-bottom:6px">⏳ ${q.text}</div>`).join('') : '<p class="mut">None pending.</p>') +
     S.requests.filter(q => q.status !== 'pending').slice(-5).map(q => `<div class="mut">✓ ${q.text}${q.decision ? ' → ' + q.decision : ''}</div>`).join('');
-  document.querySelector('[data-v=attendant]').textContent = `Attendant${pend.length ? ' (' + pend.length + ')' : ''}`;
-  document.querySelector('[data-v=passenger]').textContent = `Passenger phone${S.incoming.length ? ' 🔔' + S.incoming.length : ''}`;
+  document.querySelector('[data-v=attendant] .lb').textContent = `Attendant${pend.length ? ' (' + pend.length + ')' : ''}`;
+  document.querySelector('[data-v=passenger] .lb').textContent = `Passenger${S.incoming.length ? ' 🔔' + S.incoming.length : ''}`;
   $('#log').innerHTML = S.log.map(x => `<div>${x}</div>`).join('');
   renderLangs();
 }
@@ -631,23 +684,23 @@ const SAMPLE = { en: 'Your bus reaches Madiwala at 9:40 PM.', hi: 'आपकी 
 
 // ---------- wiring ----------
 document.addEventListener('click', async e => {
-  const el = e.target;
-  if (el.dataset.v) { view = el.dataset.v; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b === el)); ['operator', 'passenger', 'attendant', 'langs'].forEach(v => $('#v-' + v).classList.toggle('hide', v !== view));
+  const el = e.target.closest('button,input') || e.target;
+  if (el.dataset.v) { stopListen(); hush(); view = el.dataset.v; window.scrollTo(0, 0); document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b === el)); ['operator', 'passenger', 'attendant', 'langs'].forEach(v => $('#v-' + v).classList.toggle('hide', v !== view));
     if (view === 'attendant') { const q = S.requests.find(x => x.status === 'pending'); if (q) announceReq(q); } }
   if (el.dataset.tts) { const k = el.dataset.tts; const v = voiceFor(k); S.verified[k] = { ...(S.verified[k] || {}), tts: !!v }; if (v) await speak(SAMPLE[k], k); log(`Voice test ${LANGS[k][1]}: ${v ? v.name : 'no voice installed'}`); save(); render(); }
-  if (el.dataset.asr) { const k = el.dataset.asr; alert(`After closing this, say something in ${LANGS[k][1]}, e.g. the bus stop name and a time.`); const r = await listen(k, 'none'); const ok = !!(r && r.text); S.verified[k] = { ...(S.verified[k] || {}), asr: ok, heard: r && r.text }; log(`Mic test ${LANGS[k][1]}: ${ok ? '“' + r.text + '”' : 'nothing recognised'}`); save(); render(); }
+  if (el.dataset.asr) { const k = el.dataset.asr; vbar(`Say something in ${LANGS[k][1]} — e.g. the stop name and a time.`, false, true); const r = await listen(k, 'none'); const ok = !!(r && r.text); S.verified[k] = { ...(S.verified[k] || {}), asr: ok, heard: r && r.text }; log(`Mic test ${LANGS[k][1]}: ${ok ? '“' + r.text + '”' : 'nothing recognised'}`); save(); render(); }
   if (el.classList.contains('mic')) {
     const role = el.dataset.role;
-    if (el.classList.contains('live')) return stopListen();
+    if (el.classList.contains('live')) { if (rec) { try { rec.stop(); } catch (e) {} } return; } // tap again = done speaking
     if (role === 'operator') { const r = await listen($('#op-lang').value.slice(0, 2), 'operator'); if (r && r.text) operatorTurn(r.text); }
     if (role === 'attendant') { const r = await listen('en', 'attendant'); if (r && r.text) attendantTurn(r.text); }
-    if (role === 'passenger') { if (!call) return alert('Answer an incoming call or call the helpline first.'); speechSynthesis.cancel(); const r = await listen(call.lang, 'passenger'); handle(r ? r.text : '', r ? r.alts : []); }
+    if (role === 'passenger') { if (!call) return vbar('Answer an incoming call (🔔) or tap “Call helpline” first.', true); const r = await listen(call.lang, 'passenger'); if (r && call) handle(r.text, r.alts); }
   }
 });
 document.addEventListener('change', e => { if (e.target.dataset.rl) { const r = route(), k = e.target.dataset.rl; r.langs = e.target.checked ? [...new Set([...r.langs, k])] : r.langs.filter(x => x !== k); save(); render(); } });
-$('#op-text').onkeydown = e => { if (e.key === 'Enter' && e.target.value) { const v = e.target.value; e.target.value = ''; speechSynthesis.cancel(); stopListen(); operatorTurn(v); } };
-$('#att-text').onkeydown = e => { if (e.key === 'Enter' && e.target.value) { const v = e.target.value; e.target.value = ''; speechSynthesis.cancel(); stopListen(); attendantTurn(v); } };
-$('#pax-text').onkeydown = e => { if (e.key === 'Enter' && call) { const v = e.target.value; e.target.value = ''; speechSynthesis.cancel(); stopListen(); handle(v, []); } };
+$('#op-text').onkeydown = e => { if (e.key === 'Enter' && e.target.value) { const v = e.target.value; e.target.value = ''; hush(); stopListen(); operatorTurn(v); } };
+$('#att-text').onkeydown = e => { if (e.key === 'Enter' && e.target.value) { const v = e.target.value; e.target.value = ''; hush(); stopListen(); attendantTurn(v); } };
+$('#pax-text').onkeydown = e => { if (e.key === 'Enter' && call) { const v = e.target.value; e.target.value = ''; hush(); stopListen(); handle(v, []); } };
 $('#tripSel').onchange = e => { S.active = e.target.value; save(); render(); };
 $('#paxSel').onchange = () => render();
 $('#simBtn').onclick = toggleSim;
@@ -655,11 +708,32 @@ $('#gpsBtn').onclick = () => { S.gpsLive = !S.gpsLive; log(S.gpsLive ? 'GPS live
 $('#resetBtn').onclick = async () => { if (!confirm('Reset all demo data?')) return; await fetch('/api/reset', { method: 'POST' }); location.reload(); };
 $('#callDue').onclick = () => { const n = callDue(true); agentSay('operator', n ? `Calling ${n} passengers. Answer on the Passenger phone tab.` : 'No passengers are due for a call right now.', 'en'); };
 $('#inboundBtn').onclick = () => { if (call) return; inbound(); };
-$('#hangBtn').onclick = () => { speechSynthesis.cancel(); endCall('Passenger hung up'); };
+$('#hangBtn').onclick = () => { hush(); endCall('Passenger hung up'); };
 $('#noAnsBtn').onclick = noAnswer;
 $('#csv').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(importCSV); };
 
+// ---------- PWA ----------
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#installBtn').style.display = 'inline-block'; });
+$('#installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#installBtn').style.display = 'none'; };
+// Browsers only allow speech output after a user tap — unlock voice once per session.
+function showUnlock() {
+  if (sessionStorageGet('hiyb-unlocked')) return;
+  $('#unlock').classList.remove('hide');
+  if (!SR) $('#unlockMsg').textContent = 'Speech recognition is not available in this browser — you can still type. Best: Chrome or Edge (Android/desktop), Safari (iPhone).';
+  else if (!window.isSecureContext) $('#unlockMsg').textContent = 'Open this app over HTTPS (or localhost) so the microphone can work.';
+}
+function sessionStorageGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+$('#unlockBtn').onclick = async () => {
+  try { sessionStorage.setItem('hiyb-unlocked', '1'); } catch (e) {}
+  $('#unlock').classList.add('hide');
+  loadVoices(); speak('Welcome to Here Is Your Bus. Tap the microphone and speak.', 'en');
+  prepMic();
+};
+
 (async () => {
+  showUnlock();
   try { S = await (await fetch('/api/state')).json(); } catch (e) {}
   if (!S) { S = seed(); log('Demo data loaded: Bengaluru → Kozhikode tonight'); save(); }
   // callbacks hold functions; rebuild after reload

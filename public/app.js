@@ -116,7 +116,14 @@ function seed() {
   };
 }
 let S;
-const save = () => fetch('/api/state', { method: 'POST', body: JSON.stringify(S) }).catch(() => {});
+// State lives on the Node server when present; on static hosting (e.g. Cloudflare Pages) it falls back to this browser.
+let API = true;
+const LS = 'hiyb-state';
+const save = () => {
+  const j = JSON.stringify(S);
+  if (!API) { try { localStorage.setItem(LS, j); } catch (e) {} return Promise.resolve(); }
+  return fetch('/api/state', { method: 'POST', body: j }).then(r => { if (!r.ok) throw 0; }).catch(() => { API = false; try { localStorage.setItem(LS, j); } catch (e) {} });
+};
 const uid = p => p + (++S.seq);
 const fmt = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; let h = Math.floor(m / 60), mm = m % 60, ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${String(mm).padStart(2, '0')} ${ap}`; };
 const log = t => { S.log.unshift(`[${fmt(S.sim)}] ${t}`); S.log = S.log.slice(0, 200); };
@@ -253,6 +260,7 @@ function listen(lang, role) {
         if (x.isFinal) { finals.push(x[0].transcript); for (let k = 1; k < x.length; k++) alts.push(x[k].transcript); } else interim += x[0].transcript;
       }
       vbar('🎙 ' + (finals.join(' ') + ' ' + interim).trim(), false, true);
+      if (role === 'passenger') csHeard((finals.join(' ') + ' ' + interim).trim(), true);
       clearTimeout(timer); timer = setTimeout(finish, IS_MOBILE ? 2500 : 1800);
     };
     r.onerror = e => { err = e.error; if (e.error !== 'no-speech') finish(); };
@@ -263,7 +271,7 @@ function listen(lang, role) {
   });
 }
 function stopListen() { if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) {} } meterOn = false; document.querySelectorAll('.mic').forEach(m => m.classList.remove('live')); }
-const micUI = (role, on) => { const m = document.querySelector(`.mic[data-role=${role}]`); if (m) m.classList.toggle('live', on); };
+const micUI = (role, on) => { document.querySelectorAll(`.mic[data-role=${role}]`).forEach(m => m.classList.toggle('live', on)); if (role === 'passenger') csListening(on); };
 
 function chat(role, who, text) {
   const c = $('#chat-' + role); const d = document.createElement('div');
@@ -409,7 +417,7 @@ function operatorReply(raw) {
     const bs = S.bookings.filter(b => b.tripId === t.id);
     return `${bs.length} bookings. ` + r.stops.map(x => { const c = bs.filter(b => b.stop === x.name); return c.length ? `${x.name}: seats ${c.map(b => b.seat).join(', ')}` : ''; }).filter(Boolean).join('. ') + '. To correct one, say "move seat 23 to Madiwala".';
   }
-  if (/call (the )?(passengers|everyone)|start calls/.test(s)) { const n = callDue(true); return n ? `Calling ${n} passengers now. Answer on the Passenger phone tab.` : 'No passengers are due for a call right now.'; }
+  if (/call (the )?(passengers|everyone)|start calls/.test(s)) { const n = callDue(true); if (S.incoming.length) setTimeout(startAutoDial, 2500); return n ? `Calling ${n} passengers now, one by one, in pickup order.` : S.incoming.length ? `Calling the ${S.incoming.length} queued passengers one by one.` : 'No passengers are due for a call right now.'; }
   if (/where.*bus|bus.*where|eta/.test(s)) return busStatus();
   return 'Sorry, I did not get that. You can create a route or trip, add a pickup, change a time, assign an attendant, ask who has not confirmed, or ask for the next pickup.';
 }
@@ -417,7 +425,7 @@ async function operatorTurn(text) {
   chat('operator', 'u', '🗣 ' + text);
   const out = operatorReply(text);
   await agentSay('operator', out, 'en');
-  if (pend && !rec) { const r = await listen($('#op-lang').value.slice(0, 2), 'operator'); if (r && r.text) operatorTurn(r.text); }
+  if (!rec && view === 'operator' && !autoDial) { const r = await listen($('#op-lang').value.slice(0, 2), 'operator'); if (r && r.text) operatorTurn(r.text); } // talk back hands-free; silence ends it
 }
 function busStatus() { const t = trip(), r = route(t); const nx = r.stops.find(x => eta(t, x) >= S.sim); return nx ? `The bus is heading to ${nx.name}, due at ${fmt(eta(t, nx))}.` : 'The bus has passed all pickups.'; }
 
@@ -446,12 +454,30 @@ function addReq(b, type, text, extra = {}) {
   if (view === 'attendant') announceReq(q);
   return q;
 }
-async function cs(text) { chat('passenger', 'a', '🤖 ' + text); await speak(text, call.lang); }
+async function cs(text) {
+  chat('passenger', 'a', '🤖 ' + text);
+  $('#csAgent').textContent = text; csSetState('🔊 Agent speaking… tap 🎤 to interrupt');
+  await speak(text, call ? call.lang : 'en');
+  if (call && !rec) csSetState('');
+}
+// ---------- CALL SCREEN (phone UI) ----------
+let csTimerI = null, csStart = 0;
+function csShow(mode, name, sub, from) {
+  const el = $('#callScreen'); el.classList.remove('hide'); el.dataset.mode = mode;
+  if (name != null) $('#csName').textContent = name; if (sub != null) $('#csSub').textContent = sub; if (from != null) $('#csFrom').textContent = from;
+  if (mode === 'ringing') { $('#csAgent').textContent = '…'; $('#csYou').textContent = '—'; $('#csTimer').textContent = ''; csSetState('Incoming call'); clearInterval(csTimerI); }
+  if (mode === 'incall') { csStart = Date.now(); clearInterval(csTimerI); csTimerI = setInterval(() => { const t = Math.floor((Date.now() - csStart) / 1000); $('#csTimer').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }, 500); }
+}
+function csHide() { $('#callScreen').classList.add('hide'); clearInterval(csTimerI); $('#csText').classList.add('hide'); }
+function csSetState(t, talk) { const e = $('#csState'); e.textContent = t; e.classList.toggle('talk', !!talk); }
+function csListening(on) { if (!call) return; if (on) { $('#csYou').textContent = '…'; csSetState('🎙 Your turn — speak now. Tap 🎤 when done.', true); } else csSetState(''); }
+function csHeard(t) { $('#csYou').textContent = t || '—'; $('#csYou').classList.toggle('mut', !t); }
 async function startCall(inc) {
   const b = S.bookings.find(x => x.id === inc.bookingId); S.incoming = S.incoming.filter(x => x.id !== inc.id);
   const p = pctx(b);
   call = { b, lang: b.lang, stage: 'confirm', fails: 0, kind: inc.kind };
   $('#callState').textContent = `On call · Seat ${b.seat} · ${b.name}`;
+  csShow('incall', `${b.name} · Seat ${b.seat}`, `${b.stop} · ${LANGS[b.lang] ? LANGS[b.lang][1] : b.lang}`, inc.kind === 'callback' ? 'Here Is Your Bus · callback' : 'Here Is Your Bus · on call');
   if (!langOK(p.r, b.lang)) {
     call.lang = 'en'; call.stage = 'langchoice';
     $('#callLang').textContent = `${LANGS[b.lang][1]} unavailable → fallback`;
@@ -472,7 +498,7 @@ async function turn() {
 }
 async function handle(text, alts = []) {
   if (!call) return;
-  chat('passenger', 'u', '🗣 ' + (text || '(silence / noise)'));
+  chat('passenger', 'u', '🗣 ' + (text || '(silence / noise)')); csHeard(text || '(silence / noise)');
   const b = call.b, p = pctx(b), L = call.lang; const it = intent(text);
   if (call.stage === 'langchoice') {
     if (it.i === 'lang' && langOK(p.r, it.lang)) { call.lang = it.lang; call.stage = 'confirm'; $('#callLang').textContent = 'Language: ' + LANGS[call.lang][1]; await cs(say(call.lang, 'confirm', p)); return turn(); }
@@ -541,7 +567,8 @@ async function inbound() {
   call = { b: matches[0], lang: caller.lang, stage: 'inbound', fails: 0, kind: 'inbound' };
   const r = route(trip(caller.tripId));
   if (!langOK(r, call.lang)) call.lang = 'en';
-  $('#callState').textContent = `Inbound call from ${caller.phone}`; $('#callLang').textContent = 'Language: ' + LANGS[call.lang][1];
+  $('#callState').textContent = `Inbound call from ${caller.phone}`;
+  csShow('incall', 'Here Is Your Bus helpline', `Calling from ${caller.phone}`, 'You are calling'); $('#callLang').textContent = 'Language: ' + LANGS[call.lang][1];
   chat('passenger', 's', `Caller ID ${caller.phone} matched ${matches.length} booking(s)`);
   if (matches.length > 1) { call.stage = 'identify'; call.cands = matches; await cs(say(call.lang, 'which')); return turn(); }
   await cs(call.lang === 'en' ? 'Here Is Your Bus. How can I help?' : say(call.lang, 'where', pctx(call.b)));
@@ -550,13 +577,55 @@ async function inbound() {
 function endCall(why) {
   if (!call) return; log(`☎ Call ended (seat ${call.b.seat}): ${why}`); chat('passenger', 's', 'Call ended — ' + why);
   call = null; stopListen(); $('#callState').textContent = 'No active call'; $('#callLang').textContent = ''; save(); render();
+  $('#callScreen').dataset.mode = 'ended'; clearInterval(csTimerI); csSetState('Call ended — ' + why);
+  setTimeout(() => { if (!call && !ringing) csHide(); }, 2200);
+  if (autoDial) setTimeout(dialNext, 2600);
+}
+
+// ---------- AUTO-DIALER: one call at a time, in pickup order ----------
+let autoDial = false, ringing = null, ringTimer = null, ringTone = null;
+const incEta = x => { const b = S.bookings.find(y => y.id === x.bookingId); const t = b && trip(b.tripId); return t ? eta(t, stopOf(t, b.stop)) : 1e9; };
+// callbacks with a decision go first, then pickup calls by ETA
+const callQueue = () => S.incoming.slice().sort((a, b) => (a.kind === 'confirm') - (b.kind === 'confirm') || incEta(a) - incEta(b));
+function startAutoDial() { autoDial = true; render(); dialNext(); }
+function stopAutoDial() { autoDial = false; stopRing(); render(); vbar('⏸ Auto-dial paused'); }
+function dialNext() {
+  if (!autoDial || call || ringing) return;
+  const q = callQueue(); const now = Date.now();
+  const inc = q.find(x => !x.notBefore || x.notBefore <= now) || (q.length ? null : undefined);
+  if (inc === null) { setTimeout(dialNext, 1500); return; } // only retries left, waiting
+  if (!inc) { vbar('✅ Call queue empty — all passengers called'); autoDial = false; render(); return; }
+  const b = S.bookings.find(x => x.id === inc.bookingId);
+  ringing = inc; if (view !== 'passenger') setView('passenger', true);
+  $('#paxSel').value = b.id; render();
+  chat('passenger', 's', `📞 Dialling seat ${b.seat} · ${b.name} · ${b.stop} · ${LANGS[b.lang] ? LANGS[b.lang][1] : b.lang}${inc.kind === 'callback' ? ' (callback with decision)' : ''}`);
+  showRinging(inc);
+}
+// Ring until the user taps Answer or Decline (like a real phone).
+function showRinging(inc) {
+  const b = S.bookings.find(x => x.id === inc.bookingId); ringing = inc;
+  csShow('ringing', `${b.name} · Seat ${b.seat}`, `${b.stop} · ${LANGS[b.lang] ? LANGS[b.lang][1] : b.lang}${inc.kind === 'callback' ? ' · callback with attendant decision' : inc.retry ? ' · 2nd attempt' : ''}`, 'Here Is Your Bus is calling…');
+  playRing(); clearInterval(ringTimer); ringTimer = setInterval(playRing, 3000);
+}
+function answerRing(inc = ringing) { if (!inc) return; stopRing(); startCall(inc); }
+function stopRing() { clearInterval(ringTimer); ringTimer = null; ringing = null; if (ringTone) { try { ringTone.stop(); } catch (e) {} ringTone = null; } }
+function playRing() {
+  try {
+    const ac = window._ac || (window._ac = new (window.AudioContext || window.webkitAudioContext)());
+    const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 440; o.connect(g); g.connect(ac.destination);
+    const t = ac.currentTime; g.gain.setValueAtTime(0, t);
+    for (let i = 0; i < 2; i++) { g.gain.setValueAtTime(0.15, t + i * 1.2); g.gain.setValueAtTime(0, t + i * 1.2 + 0.8); }
+    o.start(t); o.stop(t + 2.4); ringTone = o;
+  } catch (e) {}
 }
 function noAnswer() {
-  const b = paxBooking(); const inc = S.incoming.find(x => S.bookings.find(y => y.id === x.bookingId) === b); if (!inc) return vbar('No incoming call for this passenger. Press "Call passengers due" on the Operator tab.', true);
+  const wasRinging = ringing; stopRing(); csHide();
+  const b = wasRinging ? S.bookings.find(y => y.id === wasRinging.bookingId) : paxBooking(); const inc = wasRinging || S.incoming.find(x => S.bookings.find(y => y.id === x.bookingId) === b); if (!inc) return vbar('No incoming call for this passenger. Press "Call passengers due" on the Operator tab.', true);
   S.incoming = S.incoming.filter(x => x !== inc); b.attempts = (b.attempts || 0) + 1;
-  if (b.attempts < 2) { log(`📵 Seat ${b.seat} did not answer — retrying once`); setTimeout(() => { S.incoming.push({ ...inc, id: uid('C') }); render(); }, 1500); }
-  else { b.status = 'no_answer'; addReq(b, 'noanswer', `Seat ${b.seat} (${b.name}) did not answer two calls. Please call them.`); }
+  if (b.attempts < 2) { log(`📵 Seat ${b.seat} did not answer — will retry once`); chat('passenger', 's', `📵 No answer from seat ${b.seat} — retry queued`); S.incoming.push({ ...inc, id: uid('C'), retry: true, notBefore: Date.now() + 4000 }); }
+  else { b.status = 'no_answer'; chat('passenger', 's', `📵 Seat ${b.seat} missed both calls — flagged to attendant`); addReq(b, 'noanswer', `Seat ${b.seat} (${b.name}) did not answer two calls. Please call them.`); }
   save(); render();
+  if (autoDial) setTimeout(dialNext, 1800);
 }
 
 // ---------- ATTENDANT ----------
@@ -610,6 +679,7 @@ async function attendantTurn(text) {
   chat('attendant', 'u', '🗣 ' + text); const out = attendantReply(text); save(); render();
   await agentSay('attendant', out, 'en');
   const nx = S.requests.find(x => x.status === 'pending'); if (nx) { nx._announced = 0; announceReq(nx); }
+  else if (!rec && view === 'attendant') { const r = await listen('en', 'attendant'); if (r && r.text) attendantTurn(r.text); }
 }
 
 // ---------- SIM ----------
@@ -663,7 +733,8 @@ function render() {
   ps.innerHTML = S.bookings.map(b => { const ring = S.incoming.some(x => x.bookingId === b.id); return `<option value="${b.id}">${ring ? '🔔 ' : ''}Seat ${b.seat} · ${b.name} · ${b.stop} · ${LANGS[b.lang] ? LANGS[b.lang][1] : b.lang}</option>`; }).join('');
   if (cur && S.bookings.some(b => b.id === cur)) ps.value = cur;
   const pb = paxBooking(); const ring = pb && S.incoming.find(x => x.bookingId === pb.id);
-  if (!call) { $('#callState').innerHTML = ring ? `🔔 Incoming call… <button class="btn p" id="answerBtn">Answer</button>` : 'No active call'; if (ring) $('#answerBtn').onclick = () => startCall(ring); }
+  if (!call) { $('#callState').innerHTML = ring ? `🔔 Incoming call… <button class="btn p" id="answerBtn">Answer</button>` : 'No active call'; if (ring) $('#answerBtn').onclick = () => answerRing(ringing && ringing.bookingId === ring.bookingId ? ringing : ring); }
+  const qv = $('#queueView'); if (qv) { const q = callQueue(); qv.innerHTML = `<div class="row" style="justify-content:space-between"><b>Call queue (${q.length})</b><button class="btn ${autoDial ? '' : 'p'}" id="autoBtn">${autoDial ? '⏸ Pause auto-dial' : '▶ Auto-dial one by one'}</button></div>` + (q.length ? '<ol style="margin:8px 0 0;padding-left:20px">' + q.map(x => { const b = S.bookings.find(y => y.id === x.bookingId); return `<li>${ringing && ringing.id === x.id ? '🔔 ' : ''}Seat ${b.seat} · ${b.name} · ${b.stop} · ${LANGS[b.lang] ? LANGS[b.lang][1] : b.lang}${x.kind === 'callback' ? ' · <b>callback</b>' : x.retry ? ' · retry' : ''}</li>`; }).join('') + '</ol>' : '<p class="mut" style="margin:6px 0 0">Empty. Press “Call passengers due” or run the bus — calls are queued 30 min before each pickup.</p>') + (call ? `<p class="mut" style="margin:6px 0 0">On call with seat ${call.b.seat}.</p>` : ''); $('#autoBtn').onclick = () => autoDial ? stopAutoDial() : startAutoDial(); }
   const pend = S.requests.filter(q => q.status === 'pending');
   $('#reqView').innerHTML = (pend.length ? pend.map(q => `<div class="m a" style="max-width:100%;margin-bottom:6px">⏳ ${q.text}</div>`).join('') : '<p class="mut">None pending.</p>') +
     S.requests.filter(q => q.status !== 'pending').slice(-5).map(q => `<div class="mut">✓ ${q.text}${q.decision ? ' → ' + q.decision : ''}</div>`).join('');
@@ -683,10 +754,16 @@ function renderLangs() {
 const SAMPLE = { en: 'Your bus reaches Madiwala at 9:40 PM.', hi: 'आपकी बस मडीवाला पर नौ बजकर चालीस मिनट पर पहुँचेगी.', ml: 'നിങ്ങളുടെ ബസ് ഒമ്പത് നാൽപ്പതിന് മടിവാള എത്തും.', kn: 'ನಿಮ್ಮ ಬಸ್ ಒಂಬತ್ತು ನಲವತ್ತಕ್ಕೆ ಮಡಿವಾಳ ತಲುಪುತ್ತದೆ.', ta: 'உங்கள் பேருந்து ஒன்பது நாற்பதுக்கு மடிவாலா வரும்.', te: 'మీ బస్సు తొమ్మిది నలభైకి మడివాలా చేరుతుంది.', mr: 'तुमची बस नऊ चाळीसला मडीवाळा येथे पोहोचेल.', bn: 'আপনার বাস নটা চল্লিশে মাডিওয়ালা পৌঁছাবে।' };
 
 // ---------- wiring ----------
+function setView(v, keepAudio) {
+  if (!keepAudio) { stopListen(); hush(); }
+  view = v; window.scrollTo(0, 0);
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  ['operator', 'passenger', 'attendant', 'langs'].forEach(x => $('#v-' + x).classList.toggle('hide', x !== v));
+  if (v === 'attendant') { const q = S.requests.find(x => x.status === 'pending'); if (q) announceReq(q); }
+}
 document.addEventListener('click', async e => {
   const el = e.target.closest('button,input') || e.target;
-  if (el.dataset.v) { stopListen(); hush(); view = el.dataset.v; window.scrollTo(0, 0); document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b === el)); ['operator', 'passenger', 'attendant', 'langs'].forEach(v => $('#v-' + v).classList.toggle('hide', v !== view));
-    if (view === 'attendant') { const q = S.requests.find(x => x.status === 'pending'); if (q) announceReq(q); } }
+  if (el.dataset.v) setView(el.dataset.v);
   if (el.dataset.tts) { const k = el.dataset.tts; const v = voiceFor(k); S.verified[k] = { ...(S.verified[k] || {}), tts: !!v }; if (v) await speak(SAMPLE[k], k); log(`Voice test ${LANGS[k][1]}: ${v ? v.name : 'no voice installed'}`); save(); render(); }
   if (el.dataset.asr) { const k = el.dataset.asr; vbar(`Say something in ${LANGS[k][1]} — e.g. the stop name and a time.`, false, true); const r = await listen(k, 'none'); const ok = !!(r && r.text); S.verified[k] = { ...(S.verified[k] || {}), asr: ok, heard: r && r.text }; log(`Mic test ${LANGS[k][1]}: ${ok ? '“' + r.text + '”' : 'nothing recognised'}`); save(); render(); }
   if (el.classList.contains('mic')) {
@@ -705,9 +782,14 @@ $('#tripSel').onchange = e => { S.active = e.target.value; save(); render(); };
 $('#paxSel').onchange = () => render();
 $('#simBtn').onclick = toggleSim;
 $('#gpsBtn').onclick = () => { S.gpsLive = !S.gpsLive; log(S.gpsLive ? 'GPS live' : 'GPS frozen (simulating stale location)'); render(); };
-$('#resetBtn').onclick = async () => { if (!confirm('Reset all demo data?')) return; await fetch('/api/reset', { method: 'POST' }); location.reload(); };
-$('#callDue').onclick = () => { const n = callDue(true); agentSay('operator', n ? `Calling ${n} passengers. Answer on the Passenger phone tab.` : 'No passengers are due for a call right now.', 'en'); };
+$('#resetBtn').onclick = async () => { if (!confirm('Reset all demo data?')) return; try { localStorage.removeItem(LS); } catch (e) {} if (API) await fetch('/api/reset', { method: 'POST' }).catch(() => {}); location.reload(); };
+$('#callDue').onclick = async () => { const n = callDue(true); await agentSay('operator', n ? `Calling ${n} passengers one by one, in pickup order.` : S.incoming.length ? `Calling the ${S.incoming.length} queued passengers one by one.` : 'No passengers are due for a call right now.', 'en'); if (S.incoming.length) startAutoDial(); };
 $('#inboundBtn').onclick = () => { if (call) return; inbound(); };
+$('#csAnswer').onclick = () => answerRing();
+$('#csDecline').onclick = () => noAnswer();
+$('#csHang').onclick = () => { hush(); if (call) endCall('Passenger hung up'); else csHide(); };
+$('#csKbd').onclick = () => { const t = $('#csText'); t.classList.toggle('hide'); if (!t.classList.contains('hide')) { stopListen(); t.focus(); } };
+$('#csText').onkeydown = e => { if (e.key === 'Enter' && call && e.target.value) { const v = e.target.value; e.target.value = ''; hush(); stopListen(); handle(v, []); } };
 $('#hangBtn').onclick = () => { hush(); endCall('Passenger hung up'); };
 $('#noAnsBtn').onclick = noAnswer;
 $('#csv').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(importCSV); };
@@ -732,11 +814,23 @@ $('#unlockBtn').onclick = async () => {
   prepMic();
 };
 
+// Languages whose speech input + spoken replies were verified (Edge, 30 Nov 2026). Pre-mark them when this
+// device has a matching voice; anything else must pass the Languages-tab test first.
+const PREVERIFIED = ['en', 'hi', 'ml', 'kn', 'ta'];
+function autoVerify() {
+  if (!S) return; let ch = false;
+  PREVERIFIED.forEach(l => { if (!S.verified[l] && voiceFor(l)) { S.verified[l] = { tts: true, asr: !!SR, heard: '(pre-verified)' }; ch = true; } });
+  if (ch) { save(); render(); }
+}
+if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', autoVerify);
+
 (async () => {
   showUnlock();
-  try { S = await (await fetch('/api/state')).json(); } catch (e) {}
+  try { const r = await fetch('/api/state', { cache: 'no-store' }); if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) throw 0; S = await r.json(); }
+  catch (e) { API = false; try { S = JSON.parse(localStorage.getItem(LS)); } catch (x) { S = null; } }
   if (!S) { S = seed(); log('Demo data loaded: Bengaluru → Kozhikode tonight'); save(); }
   // callbacks hold functions; rebuild after reload
   S.incoming = S.incoming || [];
+  autoVerify();
   render();
 })();

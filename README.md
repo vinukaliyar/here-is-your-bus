@@ -78,3 +78,6 @@ Telugu, Marathi and Bengali voices exist in Edge too and can be verified on the 
 - `server.js` — zero-dependency Node HTTP server; serves the app, persists state to `data/state.json`.
 - `public/app.js` — dialogue manager, multilingual intent/number parser, operator slot-filling, call state machine, attendant decision loop, bus simulator.
 - Speech: browser Web Speech API. Production path: telephony (Exotel / Twilio) + Indic ASR/TTS (Sarvam / Bhashini / Google) behind the same dialogue manager.
+
+## Static hosting (Cloudflare Pages)
+The `public/` folder also runs as a static site. Without the Node server, demo data is kept in the browser (localStorage); everything else, including voice, works the same. Deploy: `npx wrangler pages deploy public --project-name here-is-your-bus`.

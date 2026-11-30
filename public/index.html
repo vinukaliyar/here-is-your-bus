@@ -72,6 +72,30 @@ section,aside,.card{min-width:0}select{min-width:0;text-overflow:ellipsis}
   .mic{width:76px;height:76px}
   .hints{font-size:12px}
 }
+
+/* phone call screen */
+#callScreen{position:fixed;inset:0;z-index:50;background:#000a;display:flex;align-items:center;justify-content:center}
+#callScreen .ph{width:min(400px,100%);height:min(760px,100%);background:linear-gradient(180deg,#14202b,#0b0f13);border:1px solid var(--line);border-radius:28px;display:flex;flex-direction:column;padding:calc(24px + var(--st)) 20px calc(24px + var(--sb));box-shadow:0 20px 60px #000c}
+.cs-top{text-align:center}
+.cs-av{width:84px;height:84px;margin:0 auto 10px;border-radius:50%;background:var(--acc);display:flex;align-items:center;justify-content:center;font-size:42px}
+[data-mode=ringing] .cs-av{animation:p 1s infinite}
+.cs-from{color:var(--mut);font-size:13px}.cs-name{font-size:22px;font-weight:700;margin:2px 0}
+.cs-mid{flex:1;display:flex;flex-direction:column;gap:10px;margin:18px 0;min-height:0;overflow:auto}
+.cs-cap{background:#ffffff0d;border-radius:14px;padding:10px 12px;font-size:16px;line-height:1.4}
+.cs-cap.you{background:#ffb02014}
+.cs-lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin-bottom:3px}
+.cs-state{text-align:center;font-weight:600;min-height:22px}
+.cs-state.talk{color:var(--ok)}
+.cs-btns{display:flex;justify-content:space-around;align-items:flex-end}
+.cs-b{background:#2c3640;color:var(--fg);border:none;border-radius:50%;width:64px;height:64px;font-size:26px;cursor:pointer;position:relative;touch-action:manipulation}
+.cs-b span{position:absolute;top:70px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--mut);white-space:nowrap}
+.cs-b.big{width:84px;height:84px;font-size:34px;background:var(--acc);box-shadow:none}
+.cs-b.big.live{background:var(--ok);animation:p 1s infinite}
+.cs-b.green{background:var(--ok)}.cs-b.red{background:var(--bad)}
+.cs-b.pulse{animation:p 1s infinite}
+#callScreen .cs-btns{margin-bottom:22px}
+#callScreen[data-mode=ringing] .talk,#callScreen[data-mode=incall] .ring,#callScreen[data-mode=ended] .cs-btns{display:none}
+@media(max-width:600px){#callScreen .ph{border-radius:0;border:none;height:100%}}
 </style>
 </head>
 <body>
@@ -129,6 +153,7 @@ section,aside,.card{min-width:0}select{min-width:0;text-overflow:ellipsis}
       <div class="row" style="margin-top:8px"><input class="wide" id="pax-text" placeholder="…or type the reply, e.g. Chetta, Madiwala ethan ten minutes venam" enterkeyhint="send"></div>
       <div class="chat" id="chat-passenger"></div>
     </div>
+    <div class="card" id="queueView"></div>
   </div>
   <!-- ATTENDANT -->
   <div id="v-attendant" class="hide">
@@ -152,6 +177,19 @@ section,aside,.card{min-width:0}select{min-width:0;text-overflow:ellipsis}
   <div class="card"><h2>Event log</h2><div class="log" id="log"></div></div>
 </aside>
 </main>
+<div id="callScreen" class="hide" data-mode="ringing">
+  <div class="ph">
+    <div class="cs-top"><div class="cs-av">🚌</div><div class="cs-from" id="csFrom">Here Is Your Bus · calling</div><div class="cs-name" id="csName"></div><div class="mut" id="csSub"></div><div class="mut" id="csTimer"></div></div>
+    <div class="cs-mid">
+      <div class="cs-cap"><div class="cs-lbl">🤖 Agent says</div><div id="csAgent">…</div></div>
+      <div class="cs-cap you"><div class="cs-lbl">🗣 You said</div><div id="csYou" class="mut">—</div></div>
+      <div class="cs-state" id="csState"></div>
+      <input id="csText" class="hide" placeholder="Type your reply and press Enter" enterkeyhint="send">
+    </div>
+    <div class="cs-btns ring"><button class="cs-b red" id="csDecline" aria-label="Decline">✕<span>Decline</span></button><button class="cs-b green pulse" id="csAnswer" aria-label="Answer">📞<span>Answer</span></button></div>
+    <div class="cs-btns talk"><button class="cs-b" id="csKbd" aria-label="Type instead">⌨️<span>Type</span></button><button class="cs-b big mic" data-role="passenger" id="csMic" aria-label="Talk">🎤<span>Tap to talk</span></button><button class="cs-b red" id="csHang" aria-label="Hang up">📵<span>Hang up</span></button></div>
+  </div>
+</div>
 <div id="vbar" class="hide"><span class="lvl"><i id="lvl"></i></span><span id="vtext"></span></div>
 <script src="app.js"></script>
 </body>

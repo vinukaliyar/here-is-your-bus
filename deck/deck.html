@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Here Is Your Bus — Pitch Deck</title>
+<style>
+@page{size:1280px 720px;margin:0}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;color:#e8edf2;background:#0f1419}
+.s{width:1280px;height:720px;padding:64px 80px;position:relative;page-break-after:always;overflow:hidden;background:#0f1419}
+.s:nth-child(even){background:#121a22}
+h1{font-size:64px;margin:0 0 12px;line-height:1.05}h1 span,h2 span{color:#ffb020}
+h2{font-size:40px;margin:0 0 28px}
+.k{font-size:16px;letter-spacing:.12em;text-transform:uppercase;color:#ffb020;margin-bottom:14px;font-weight:600}
+p,li{font-size:22px;line-height:1.45;color:#c9d3dc}
+ul{margin:0;padding-left:26px}li{margin:6px 0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:36px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.c{background:#1a2129;border:1px solid #2c3640;border-radius:16px;padding:22px}
+.c h3{margin:0 0 8px;font-size:22px;color:#fff}.c p{font-size:18px;margin:0}
+.big{font-size:56px;font-weight:800;color:#ffb020;line-height:1}
+.q{border-left:4px solid #ffb020;padding:6px 0 6px 20px;font-size:24px;color:#fff;margin:10px 0}
+.f{position:absolute;bottom:28px;left:80px;right:80px;display:flex;justify-content:space-between;font-size:14px;color:#6b7a87}
+table{width:100%;border-collapse:collapse;font-size:18px}td,th{border-bottom:1px solid #2c3640;padding:9px 8px;text-align:left;color:#c9d3dc;vertical-align:top}th{color:#fff}
+.flow{display:flex;gap:12px;align-items:stretch}.flow .c{flex:1}.arrow{align-self:center;color:#ffb020;font-size:28px}
+</style>
+</head>
+<body>
+
+<section class="s">
+  <div class="k">Build for Bharat · Round 2 · Theme: Everyday access for all</div>
+  <h1>🚌 Here Is <span>Your Bus</span></h1>
+  <p style="font-size:30px;color:#fff;max-width:900px">A voice agent that phones every bus passenger in their own language, so nobody misses a roadside pickup at night.</p>
+  <p style="max-width:900px">Voice-first for passengers, operators and attendants. Malayalam, Kannada, Tamil, Hindi and Indian English. Sample route: Bengaluru → Kozhikode.</p>
+  <p>Code: github.com/vinukaliyar/here-is-your-bus</p>
+  <div class="f"><span>Here Is Your Bus</span><span>1</span></div>
+</section>
+
+<section class="s">
+  <div class="k">The problem</div>
+  <h2>Overnight buses pick people up <span>where they cannot park</span></h2>
+  <div class="g2">
+    <div>
+      <p>Private overnight buses on routes like Bengaluru–Kozhikode stop at roadside points: a junction, a petrol pump, a flyover. The bus cannot wait. Every passenger has to be at the exact spot at the exact minute.</p>
+      <p>So the driver and attendant spend the trip phoning passengers one by one: where to stand, whether the bus is early or late, whether they are on their way. They do this often while the bus is moving.</p>
+    </div>
+    <div>
+      <div class="c"><h3>What goes wrong</h3><p>• Dozens of manual calls per trip by a busy crew<br>• Passengers at night with luggage, unsure which side of the road<br>• A missed call means a missed bus, or a bus blocking traffic while it waits<br>• SMS and tracking links go unread on the move</p></div>
+    </div>
+  </div>
+  <div class="f"><span>Here Is Your Bus</span><span>2</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Who has it</div>
+  <h2>Passengers, crews and operators <span>every night</span></h2>
+  <div class="g3">
+    <div class="c"><div class="big">30–40</div><p>passengers per bus, spread across several pickup points</p></div>
+    <div class="c"><div class="big">900–1,200</div><p>passenger journeys per bus per month at one trip a day</p></div>
+    <div class="c"><div class="big">5+</div><p>languages a single South Indian route has to handle</p></div>
+  </div>
+  <ul style="margin-top:28px">
+    <li><b>Passengers:</b> walking or in an auto at night; often older or less comfortable with apps and English.</li>
+    <li><b>Attendants and drivers:</b> hands and eyes busy; they need to hear updates, not read them.</li>
+    <li><b>Operators:</b> private intercity fleets across South India and beyond, from single buses to large fleets.</li>
+  </ul>
+  <div class="f"><span>Figures are per-bus estimates from the Round 1 analysis, to be measured in a pilot.</span><span>3</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Why voice first</div>
+  <h2>A phone call works <span>where a text does not</span></h2>
+  <div class="g2">
+    <ul>
+      <li>Works on any phone, with no app, no data and no reading.</li>
+      <li>Speaks the passenger's own language, and understands mixed speech:<div class="q">“Chetta, Madiwala ethān ten minutes venam”</div>is understood as “I need ten minutes to reach Madiwala”.</li>
+      <li>A text cannot answer “where exactly do I stand?” or hear “I'm running late”.</li>
+    </ul>
+    <ul>
+      <li>The crew hears updates by voice and answers by voice: “Yes, we'll wait five minutes.”</li>
+      <li>Operators set up trips by speaking: “Create a trip to Kozhikode tonight. Pickup at Madiwala at 10 pm.”</li>
+      <li>Every critical time, place and decision is read back before it is saved.</li>
+    </ul>
+  </div>
+  <div class="f"><span>Here Is Your Bus</span><span>4</span></div>
+</section>
+
+<section class="s">
+  <div class="k">The product</div>
+  <h2>One trip, <span>three voices</span></h2>
+  <div class="flow">
+    <div class="c"><h3>1 · Confirm</h3><p>30 min before the current ETA: “Your bus to Kozhikode is expected at Madiwala at 9:20 PM, 20 minutes early. Can you be there?” Records ready, on the way or late. Unanswered calls are retried once, then flagged.</p></div><div class="arrow">→</div>
+    <div class="c"><h3>2 · Directions</h3><p>“Where exactly should I stand?” → “Wait near the Indian Oil petrol pump, on the Hosur Road side.” If a detail is missing, the attendant is asked and the passenger is called back.</p></div><div class="arrow">→</div>
+    <div class="c"><h3>3 · Late</h3><p>“I need ten minutes.” → read back → attendant hears “Seat 14 expects to reach Madiwala at 9:10. Bus due 9:20. Can you wait?” → spoken decision → passenger called back.</p></div><div class="arrow">→</div>
+    <div class="c"><h3>4 · Where's my bus</h3><p>Caller ID matched to the booking; asks seat or destination if several match. Says so if the bus location is stale and asks the crew for an update.</p></div>
+  </div>
+  <div class="f"><span>Here Is Your Bus</span><span>5</span></div>
+</section>
+
+<section class="s">
+  <div class="k">What we built (Round 2 prototype)</div>
+  <h2>Working end to end, <span>in the browser</span></h2>
+  <div class="g2">
+    <ul>
+      <li>Installable mobile web app (PWA) with Operator, Passenger phone and Attendant views.</li>
+      <li>Real microphone input and spoken replies; a phone-style call screen that rings, lets you talk back, and shows live captions.</li>
+      <li>Auto-dialler calls passengers one by one in pickup order.</li>
+      <li>Operator voice console: create routes and trips, ask for missing details one at a time, read back, accept corrections, answer questions aloud. CSV import for bookings.</li>
+    </ul>
+    <ul>
+      <li>Simulated bus movement and ETA drift; stale-location handling.</li>
+      <li>Languages checked before use: Malayalam, Kannada, Tamil, Hindi, English (speech input + spoken replies in Microsoft Edge).</li>
+      <li>Unsupported language (e.g. Telugu): offers English, Hindi or an attendant callback.</li>
+      <li>“Did you say 10 minutes or 15?” clarifications; after two failed tries the pickup stays unconfirmed and the attendant calls back.</li>
+      <li>Runs with <b>docker compose up</b>; no API keys needed.</li>
+    </ul>
+  </div>
+  <div class="f"><span>Here Is Your Bus</span><span>6</span></div>
+</section>
+
+<section class="s">
+  <div class="k">How it works</div>
+  <h2>Architecture</h2>
+  <table>
+    <tr><th>Layer</th><th>Prototype (today)</th><th>Production path</th></tr>
+    <tr><td>Calls</td><td>Browser call simulator with real mic and speaker</td><td>Indian telephony provider (e.g. Exotel, Plivo, Twilio) for outbound and inbound numbers</td></tr>
+    <tr><td>Speech recognition</td><td>Browser Web Speech API (ml-IN, kn-IN, ta-IN, hi-IN, en-IN)</td><td>Indic speech models (e.g. Sarvam, Bhashini, Google) with stop names and aliases as hints</td></tr>
+    <tr><td>Spoken replies</td><td>Browser voices (Microsoft / system voices)</td><td>Indic text-to-speech with consistent voices per language</td></tr>
+    <tr><td>Understanding</td><td>Multilingual keyword and number lexicon (native script + romanised), stop aliases</td><td>Same rules first, with an LLM fallback for unclear replies; read-back stays mandatory</td></tr>
+    <tr><td>Dialogue + data</td><td>Node server, JSON state; templates generated from the active trip</td><td>Database, operator accounts, GPS from the attendant's phone or the bus tracker</td></tr>
+  </table>
+  <div class="f"><span>Here Is Your Bus</span><span>7</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Dependencies and risks</div>
+  <h2>What it depends on</h2>
+  <table>
+    <tr><th>Dependency</th><th>Cost / availability risk</th><th>Mitigation</th></tr>
+    <tr><td>Telephony minutes and numbers</td><td>Per-minute charges; Indian rules on commercial calling and caller ID</td><td>Short calls (~1 min per passenger), only to passengers who booked; use a registered business number</td></tr>
+    <tr><td>Indic speech recognition</td><td>Accuracy drops with road noise, accents and code-mixing</td><td>Stop-name hints, read-back of every critical detail, two-strike rule to hand over to the crew</td></tr>
+    <tr><td>Text-to-speech voices</td><td>Not every language has a good voice on every platform</td><td>Verify each language before enabling it; fall back to another language or a crew callback</td></tr>
+    <tr><td>Live bus location</td><td>GPS may be missing or stale</td><td>Say the location is stale; ask the attendant for a spoken update</td></tr>
+    <tr><td>Operator booking data</td><td>Bookings come from many systems</td><td>CSV import now; integrations with booking platforms later</td></tr>
+  </table>
+  <div class="f"><span>Main risk: the agent marks someone “ready” who is still on the way. Rule: if unclear, the pickup stays unconfirmed for the crew.</span><span>8</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Go to market</div>
+  <h2>Start with <span>one corridor</span></h2>
+  <div class="g3">
+    <div class="c"><h3>1 · Pilot</h3><p>2–3 operators on Bengaluru ↔ Kozhikode / Kannur / Mangaluru overnight routes. Free for the first month, set up by voice in minutes. Measure manual calls per trip and missed pickups before and during.</p></div>
+    <div class="c"><h3>2 · Expand</h3><p>Other South Indian overnight corridors (Chennai, Hyderabad, Kochi). Add Telugu and Marathi after they pass the language check. Partner with bus booking platforms and operator associations.</p></div>
+    <div class="c"><h3>3 · Pricing</h3><p>Per-bus monthly subscription or per-passenger fee that covers call minutes. The operator saves crew time and reduces bus waiting at busy junctions.</p></div>
+  </div>
+  <p style="margin-top:26px"><b>Success target for the pilot:</b> at least 30% fewer manual calls per trip, with no increase in missed pickups.</p>
+  <div class="f"><span>Here Is Your Bus</span><span>9</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Next</div>
+  <h2>From prototype to <span>first real trips</span></h2>
+  <ul>
+    <li>Connect a telephony number and Indic speech models behind the same dialogue manager.</li>
+    <li>Use the attendant's phone GPS for live ETAs.</li>
+    <li>Run a pilot on real Bengaluru–Kozhikode trips; record noise and accent failures and tune.</li>
+    <li>Operator dashboard for exceptions only; everything routine stays on voice.</li>
+  </ul>
+  <p style="margin-top:30px;font-size:28px;color:#fff">The crew handles exceptions. The routine calls happen by themselves, in every passenger's language.</p>
+  <p>Code and launch instructions: github.com/vinukaliyar/here-is-your-bus</p>
+  <div class="f"><span>Here Is Your Bus</span><span>10</span></div>
+</section>
+
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Here Is Your Bus</title>
+<style>
+:root{--bg:#0f1419;--card:#1a2129;--line:#2c3640;--fg:#e8edf2;--mut:#93a1ad;--acc:#ffb020;--ok:#3ccf7a;--bad:#ff5a5a;--blue:#4aa3ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}h1 span{color:var(--acc)}
+.tabs button,.btn{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}
+.tabs button.on{background:var(--acc);color:#000;border-color:var(--acc);font-weight:600}
+.btn.p{background:var(--acc);color:#000;font-weight:600}.btn.r{border-color:var(--bad)}
+.btn:disabled{opacity:.5}
+main{display:grid;grid-template-columns:1fr 360px;gap:16px;padding:16px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 10px}
+.mic{width:72px;height:72px;border-radius:50%;border:none;background:var(--acc);font-size:30px;cursor:pointer}
+.mic.live{background:var(--bad);animation:p 1s infinite}@keyframes p{50%{transform:scale(1.08)}}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select{background:#0b0f13;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit}
+input.wide{flex:1;min-width:200px}
+.chat{max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.m{padding:7px 10px;border-radius:10px;max-width:88%}.m.a{background:#24303b;align-self:flex-start}.m.u{background:#3a2f12;align-self:flex-end}.m.s{color:var(--mut);font-size:12px;align-self:center}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:5px;text-align:left}
+.tag{padding:2px 7px;border-radius:10px;font-size:11px;background:#2c3640}
+.tag.ready{background:#164d2e}.tag.on_the_way{background:#1d3d5e}.tag.late{background:#5e461d}.tag.no_answer,.tag.attendant_callback{background:#5e1d1d}
+.log{font-size:12px;color:var(--mut);max-height:220px;overflow:auto}
+.bus{height:46px;position:relative;background:#0b0f13;border-radius:8px;margin:8px 0}
+.bus .dot{position:absolute;top:6px;font-size:26px;transition:left 1s}
+.bus .st{position:absolute;bottom:2px;font-size:10px;color:var(--mut);transform:translateX(-50%)}
+.hide{display:none}.mut{color:var(--mut)}.big{font-size:22px;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <h1>🚌 Here Is <span>Your Bus</span></h1>
+  <div class="tabs row">
+    <button data-v="operator" class="on">Operator</button>
+    <button data-v="passenger">Passenger phone</button>
+    <button data-v="attendant">Attendant</button>
+    <button data-v="langs">Languages</button>
+  </div>
+  <div class="row" style="margin-left:auto">
+    <span class="mut">Sim clock</span><span id="clock" class="big">21:00</span>
+    <button class="btn" id="simBtn">▶ Run bus</button>
+    <button class="btn" id="gpsBtn">GPS: live</button>
+    <button class="btn r" id="resetBtn">Reset demo</button>
+  </div>
+</header>
+<main>
+<section>
+  <!-- OPERATOR -->
+  <div id="v-operator">
+    <div class="card">
+      <h2>Operator voice console</h2>
+      <div class="row">
+        <button class="mic" data-role="operator">🎤</button>
+        <div class="mut" style="flex:1">Try: “Create a trip to Kozhikode tonight. Pickup at Madiwala at 10 pm.” · “Change Madiwala to 10:15” · “Who hasn't confirmed at Madiwala?” · “What's our next pickup?” · “Create a route from Bengaluru to Mysuru” · “Add pickup Kengeri at 9:30 pm near the metro station on the left side” · “Assign attendant Suresh” · “Start trip” · “Review bookings” · “Move seat 23 to Madiwala” · “Call passengers”</div>
+      </div>
+      <div class="row" style="margin-top:8px"><input class="wide" id="op-text" placeholder="…or type what you would say (Enter)"><select id="op-lang"><option value="en-IN">English (India)</option><option value="hi-IN">Hindi</option></select></div>
+      <div class="chat" id="chat-operator"></div>
+    </div>
+    <div class="card"><h2>Trips &amp; stops</h2><div class="row"><span class="mut">Active trip:</span><select id="tripSel"></select></div><div id="tripView"></div></div>
+    <div class="card"><h2>Bookings</h2>
+      <div class="row"><label class="btn">Import CSV <input type="file" id="csv" accept=".csv" class="hide"></label><a class="btn" href="sample-bookings.csv" download>Sample CSV</a><button class="btn p" id="callDue">📞 Call passengers due now</button></div>
+      <div id="bookView"></div></div>
+  </div>
+  <!-- PASSENGER -->
+  <div id="v-passenger" class="hide">
+    <div class="card">
+      <h2>Passenger phone (simulated call)</h2>
+      <div class="row"><span class="mut">I am:</span><select id="paxSel"></select>
+        <button class="btn p" id="inboundBtn">📞 Call helpline (“Where's my bus?”)</button>
+        <button class="btn" id="noAnsBtn">Simulate: don't pick up</button>
+        <button class="btn r" id="hangBtn">Hang up</button></div>
+      <div class="row" style="margin-top:10px"><button class="mic" data-role="passenger">🎤</button>
+        <div><div id="callState" class="big">No active call</div><div class="mut" id="callLang"></div></div></div>
+      <div class="row" style="margin-top:8px"><input class="wide" id="pax-text" placeholder="…or type the reply (Enter). e.g. Chetta, Madiwala ethan ten minutes venam"></div>
+      <div class="chat" id="chat-passenger"></div>
+    </div>
+  </div>
+  <!-- ATTENDANT -->
+  <div id="v-attendant" class="hide">
+    <div class="card">
+      <h2>Attendant (hands-free)</h2>
+      <div class="row"><button class="mic" data-role="attendant">🎤</button><div class="mut">Say: “Yes, we'll wait” · “No, we can't wait” · “Wait five minutes” · “Landmark for Silk Board is the bus stop, left side” · “Bus is at Madiwala now” (location update)</div></div>
+      <div class="row" style="margin-top:8px"><input class="wide" id="att-text" placeholder="…or type (Enter)"></div>
+      <div class="chat" id="chat-attendant"></div>
+    </div>
+    <div class="card"><h2>Pending requests</h2><div id="reqView"></div></div>
+  </div>
+  <!-- LANGS -->
+  <div id="v-langs" class="hide">
+    <div class="card"><h2>Language verification</h2>
+      <p class="mut">A language is enabled for calls only after BOTH checks pass on this device: (1) spoken reply — a matching TTS voice exists and plays; (2) speech recognition — you say the test phrase and it is recognised. Enable per route below.</p>
+      <div id="langView"></div></div>
+  </div>
+</section>
+<aside>
+  <div class="card"><h2>Live bus</h2><div id="busInfo" class="mut"></div><div class="bus" id="busBar"></div></div>
+  <div class="card"><h2>Event log</h2><div class="log" id="log"></div></div>
+</aside>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

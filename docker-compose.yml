@@ -1,0 +1,6 @@
+services:
+  here-is-your-bus:
+    build: .
+    ports:
+      - "3000:3000"
+    restart: unless-stopped

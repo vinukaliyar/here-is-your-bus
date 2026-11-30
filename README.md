@@ -4,6 +4,8 @@ Voice-first pickup coordination for private overnight intercity buses in India (
 
 Operators set up routes and trips by speaking. Passengers get a call ~30 minutes before the bus reaches their roadside stop, in their own language, and can confirm, ask where to stand, or say they're running late. The attendant hears late requests hands-free, says "wait" or "can't wait", and the passenger is called back with the decision.
 
+**Live demo:** https://here-is-your-bus.vinukaliyar.workers.dev (open in Edge or Chrome, allow the microphone)
+
 No telephony credentials are needed: this build ships a **browser call simulator** with real microphone input, spoken replies, and separate Operator / Passenger / Attendant views. No API keys or secrets required.
 
 ## Run

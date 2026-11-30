@@ -2,8 +2,7 @@ services:
   here-is-your-bus:
     build: .
     ports:
-      - "3000:3000"   # http://localhost:3000 (desktop)
-      - "3443:3443"   # https, only active if ./certs exists (run ./make-cert.sh) — for phones
-    volumes:
-      - ./certs:/app/certs:ro
+      - "3000:3000"
+    environment:
+      - PORT=3000
     restart: unless-stopped

@@ -6,7 +6,7 @@ Operators set up routes and trips by speaking. Passengers get a call ~30 minutes
 
 **Live demo:** https://here-is-your-bus.vinukaliyar.workers.dev (open in Edge or Chrome, allow the microphone)
 
-No telephony credentials are needed: this build ships a **browser call simulator** with real microphone input, spoken replies, and separate Operator / Passenger / Attendant views. No API keys or secrets required.
+No telephony credentials are needed: this build ships a **browser call simulator** with real microphone input, spoken replies, and separate Operator / Passenger / Attendant views. No API keys or secrets required. No `.env` needed; optional variables are listed in `.env.example`.
 
 ## Run
 
@@ -22,7 +22,7 @@ Browsers only allow the microphone on HTTPS or `localhost`, so a phone on your W
 
 ```bash
 ./make-cert.sh            # self-signed cert in ./certs (git-ignored)
-docker compose up --build # or: node server.js
+node server.js            # serves HTTPS on 3443 when ./certs exists
 # phone: open https://<your-computer-LAN-IP>:3443, accept the certificate warning
 ```
 
